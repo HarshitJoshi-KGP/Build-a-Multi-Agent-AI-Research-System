@@ -96,11 +96,11 @@ def generate_pdf(topic: str, report: str, critique: str) -> bytes:
     story.append(HRFlowable(width="100%", thickness=3, color=ORANGE, spaceAfter=16))
 
     # Meta table
-    ts = datetime.now().strftime("%d %b %Y, %H:%M UTC")
+    ts = datetime.now().strftime("%d %b %Y, %H:%M")
     meta_data = [
         ["RESEARCH OBJECTIVE", topic],
         ["GENERATED", ts],
-        ["PIPELINE", "Search → Reader → Writer → Critic"],
+        ["PIPELINE", "Search → Reader → Writer → Critic → Revise"],
         ["ENGINE", "ResearchMind v2.0 · Multi-Agent Architecture"],
     ]
     meta_tbl = Table(meta_data, colWidths=[4*cm, 12*cm])
@@ -257,11 +257,11 @@ def generate_docx(topic: str, report: str, critique: str) -> bytes:
     add_rule(doc)
 
     # Meta block
-    ts = datetime.now().strftime("%d %b %Y, %H:%M UTC")
+    ts = datetime.now().strftime("%d %b %Y, %H:%M")
     meta = [
         ("RESEARCH OBJECTIVE", topic),
         ("GENERATED", ts),
-        ("PIPELINE", "Search → Reader → Writer → Critic"),
+        ("PIPELINE", "Search → Reader → Writer → Critic → Revise"),
         ("ENGINE", "ResearchMind v2.0 · Multi-Agent Architecture"),
     ]
     for label, value in meta:
@@ -292,7 +292,7 @@ def generate_docx(topic: str, report: str, critique: str) -> bytes:
 
 
 # ── Session State ─────────────────────────────────────────────────────────────
-for key, default in [("results", {}), ("stage", "idle"), ("topic_submitted", "")]:
+for key, default in [("results", {}), ("stage", "idle"), ("topic_submitted", ""), ("error", "")]:
     if key not in st.session_state:
         st.session_state[key] = default
 
@@ -677,11 +677,15 @@ with left:
     if st.button("Initialize Research Sequence →", use_container_width=True):
         if topic.strip():
             st.session_state.results = {}
+            st.session_state.error = ""
             st.session_state.stage = "searching"
             st.session_state.topic_submitted = topic.strip()
             st.rerun()
         else:
             st.error("Please enter a research objective.")
+
+    if st.session_state.error:
+        st.error(f"Research stopped: {st.session_state.error}")
 
     # ── Results ──
     if st.session_state.stage == "complete" or "writer" in st.session_state.results:
@@ -694,11 +698,16 @@ with left:
         <div class="report-container">
             <div class="report-header">
                 <div class="report-title-tag">📄 Synthesis Report</div>
-                <div class="report-timestamp">{ts_display} UTC</div>
+                <div class="report-timestamp">{ts_display}</div>
             </div>
         """, unsafe_allow_html=True)
 
         st.markdown(report_md)
+
+        versions = st.session_state.results.get("versions", [])
+        if versions:
+            scores = " → ".join("n/a" if v["score"] is None else f"{v['score']:g}/10" for v in versions)
+            st.caption(f"Critic score by draft: {scores} · showing the best-scoring draft")
 
         if critique_md:
             st.markdown('<div class="divider"></div>', unsafe_allow_html=True)
@@ -747,7 +756,7 @@ with right:
         ("searching", "01", "Search Agent",   "Web indexing & source discovery"),
         ("reading",   "02", "Reader Agent",   "Deep content extraction"),
         ("writing",   "03", "Writer Chain",   "Narrative synthesis"),
-        ("critiquing","04", "Critic Chain",   "Peer review & quality assurance"),
+        ("critiquing","04", "Critic Chain",   "Peer review, score & revision loop"),
     ]
 
     DONE_KEYS = {
@@ -759,7 +768,9 @@ with right:
 
     for stage_key, num, title, sub in STAGES:
         done    = DONE_KEYS[stage_key] in st.session_state.results
-        active  = st.session_state.stage == stage_key
+        active  = st.session_state.stage == stage_key or (
+            stage_key == "critiquing" and st.session_state.stage == "revising"
+        )
         card_cls  = "active" if active else ("done" if done else "")
         ind_cls   = "running" if active else ("done" if done else "")
         icon      = "✓" if done else ("▶" if active else "·")
@@ -803,7 +814,7 @@ with right:
             <b style="color:var(--text)">Search Agent</b> discovers authoritative sources across the web.<br><br>
             <b style="color:var(--text)">Reader Agent</b> extracts and structures raw content from each source.<br><br>
             <b style="color:var(--text)">Writer Chain</b> synthesises findings into a structured technical report.<br><br>
-            <b style="color:var(--text)">Critic Chain</b> performs automated peer review for accuracy and completeness.
+            <b style="color:var(--text)">Critic Chain</b> scores the report; below target, it is revised and reviewed again.
         </div>
     </div>
     """, unsafe_allow_html=True)
@@ -813,59 +824,49 @@ with right:
 if st.session_state.stage not in ("idle", "complete"):
     topic_run = st.session_state.topic_submitted or topic
 
+    results = st.session_state.results
+
     try:
-        from agents import build_reader_agent, build_search_agent, writer_chain, critic_chain
+        import pipeline
 
         if st.session_state.stage == "searching":
-            agent = build_search_agent()
-            res = agent.invoke({"messages": [("user", f"Find deep technical info on: {topic_run}")]})
-            st.session_state.results["search"] = res["messages"][-1].content
+            results["search"] = pipeline.run_search(topic_run)
             st.session_state.stage = "reading"
-            st.rerun()
 
         elif st.session_state.stage == "reading":
-            agent = build_reader_agent()
-            res = agent.invoke({"messages": [("user", f"Context: {st.session_state.results['search'][:1200]}")]})
-            st.session_state.results["reader"] = res["messages"][-1].content
+            results["reader"] = pipeline.run_reader(topic_run, results["search"])
             st.session_state.stage = "writing"
-            st.rerun()
 
         elif st.session_state.stage == "writing":
-            res = writer_chain.invoke({
-                "topic": topic_run,
-                "research": f"{st.session_state.results['search']}\n\n{st.session_state.results['reader']}"
-            })
-            st.session_state.results["writer"] = res
+            results["research"] = pipeline.combine_research(results["search"], results["reader"])
+            results["writer"] = pipeline.run_writer(topic_run, results["research"])
+            results["versions"] = []
             st.session_state.stage = "critiquing"
-            st.rerun()
 
         elif st.session_state.stage == "critiquing":
-            res = critic_chain.invoke({"report": st.session_state.results["writer"]})
-            st.session_state.results["critic"] = res
-            st.session_state.stage = "complete"
-            st.rerun()
+            version = pipeline.review(results["writer"])
+            results["versions"].append(version)
+            if pipeline.needs_revision(results["versions"]):
+                st.session_state.stage = "revising"
+            else:
+                best = pipeline.best_version(results["versions"])
+                results["writer"] = best["report"]
+                results["critic"] = best["feedback"]
+                st.session_state.stage = "complete"
 
-    except ImportError:
-        # Demo mode: agents.py not present — show placeholder output
-        import random, time
-        time.sleep(0.6)
+        elif st.session_state.stage == "revising":
+            last = results["versions"][-1]
+            results["writer"] = pipeline.run_reviser(
+                topic_run, results["research"], last["report"], last["feedback"]
+            )
+            st.session_state.stage = "critiquing"
 
-        placeholder_data = {
-            "searching": ("search", "reading",
-                "**Search results:** Found 12 authoritative sources on the topic including IEEE papers, industry whitepapers, and recent news articles."),
-            "reading": ("reader", "writing",
-                "**Extracted content:** Synthesised key findings from 8 high-quality sources covering technical specifications, market analysis, and expert projections."),
-            "writing": ("writer", "critiquing",
-                f"# {topic_run}\n\n## Executive Summary\nThis report synthesises current intelligence on **{topic_run}**, drawing from 12 web sources and 8 deeply read documents.\n\n## Key Findings\n- **Finding 1:** Industry adoption is accelerating, with major players committing significant R&D budgets.\n- **Finding 2:** Technical barriers remain but are projected to resolve within 3–5 years.\n- **Finding 3:** Market projections suggest a 40–60% improvement in core metrics by 2030.\n\n## Technical Analysis\nCurrent state-of-the-art demonstrates promising trajectories. Peer-reviewed literature supports the optimistic mid-term outlook, while acknowledging manufacturing scale challenges.\n\n## Market Outlook\nEarly-adopter organisations are reporting measurable gains. The competitive landscape is shifting toward vertically integrated solutions.\n\n## Conclusion\nThe evidence supports a cautiously optimistic outlook. Organisations should begin strategic planning for integration within the next 18–24 months."),
-            "critiquing": ("critic", "complete",
-                "## Peer Review Summary\n\n**Overall Assessment:** The report is well-structured and grounded in available evidence.\n\n### Strengths\n- Clear executive summary with actionable conclusions\n- Balanced treatment of both optimistic and cautious perspectives\n- Strong citation of technical literature\n\n### Areas for Improvement\n- Regional market differences could be explored in more depth\n- Quantitative projections should include confidence intervals\n- A dedicated risk section would strengthen the analysis\n\n**Verdict:** Approved for distribution with minor revisions recommended."),
-        }
+    except Exception as e:
+        # Show the real failure. Never substitute placeholder research.
+        st.session_state.error = f"{type(e).__name__}: {e}"
+        st.session_state.stage = "idle"
 
-        if st.session_state.stage in placeholder_data:
-            key, next_stage, content = placeholder_data[st.session_state.stage]
-            st.session_state.results[key] = content
-            st.session_state.stage = next_stage
-            st.rerun()
+    st.rerun()
 
 
 # ── Footer ────────────────────────────────────────────────────────────────────
@@ -876,7 +877,7 @@ st.markdown("""
         RESEARCHMIND ENGINE v2.0 &nbsp;·&nbsp; MULTI-AGENT ARCHITECTURE
     </div>
     <div style="font-family:'DM Mono'; font-size:0.58rem; color:var(--muted2);">
-        SEARCH → READ → WRITE → REVIEW
+        SEARCH → READ → WRITE → REVIEW → REVISE
     </div>
 </div>
 """, unsafe_allow_html=True)

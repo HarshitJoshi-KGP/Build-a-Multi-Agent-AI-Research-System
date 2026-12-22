@@ -3,18 +3,21 @@ import requests
 from bs4 import BeautifulSoup
 from tavily import TavilyClient
 import os
+from functools import lru_cache
 from dotenv import load_dotenv
-from rich import print
 
 load_dotenv()
 
-tavily = TavilyClient(api_key=os.getenv("TAVILY_API_KEY"))
+
+@lru_cache(maxsize=1)
+def get_tavily():
+    return TavilyClient(api_key=os.getenv("TAVILY_API_KEY"))
 
 
 @tool
 def web_search(query: str) -> str:
     """Search the web for recent and reliable information on a topic. Returns Titles, URLs and snippets."""
-    results = tavily.search(
+    results = get_tavily().search(
         query=query,
         max_results=8,
         search_depth="advanced",
@@ -34,6 +37,7 @@ def scrape_url(url: str) -> str:
     """Scrape and return clean text content from a given URL for deeper reading."""
     try:
         resp = requests.get(url, timeout=8, headers={"User-Agent": "Mozilla/5.0"})
+        resp.raise_for_status()  # an error page is not a source
         soup = BeautifulSoup(resp.text, "html.parser")
         for tag in soup(["script", "style", "nav", "footer"]):
             tag.decompose()

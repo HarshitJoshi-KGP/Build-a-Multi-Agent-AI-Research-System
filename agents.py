@@ -1,3 +1,5 @@
+from functools import lru_cache
+
 from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain_mistralai import ChatMistralAI
@@ -13,35 +15,30 @@ from tools import web_search, scrape_url
 load_dotenv()
 
 # ----------------------------------------------------
-# LLMs
+# LLMs (created on first use, so importing this module needs no API keys)
 # ----------------------------------------------------
-llm = ChatMistralAI(
-    model="mistral-small-latest",  # used for search + reader agents (tool-calling)
-    temperature=0,
-)
+@lru_cache(maxsize=1)
+def get_agent_llm():
+    """Mistral: drives the tool-calling search and reader agents."""
+    return ChatMistralAI(model="mistral-small-latest", temperature=0)
 
-writer_llm = ChatGoogleGenerativeAI(
-    model="gemini-flash-latest",  # auto-tracks Google's current Flash model — avoids dead-model errors
-    temperature=0.3,
-)
+
+@lru_cache(maxsize=1)
+def get_writer_llm():
+    """Gemini Flash: writes, critiques and revises the report."""
+    return ChatGoogleGenerativeAI(model="gemini-flash-latest", temperature=0.3)
+
 
 # ----------------------------------------------------
-# Search Agent
+# Agents
 # ----------------------------------------------------
 def build_search_agent():
-    return create_agent(
-        model=llm,
-        tools=[web_search],
-    )
+    return create_agent(model=get_agent_llm(), tools=[web_search])
 
-# ----------------------------------------------------
-# Reader Agent
-# ----------------------------------------------------
+
 def build_reader_agent():
-    return create_agent(
-        model=llm,
-        tools=[scrape_url],
-    )
+    return create_agent(model=get_agent_llm(), tools=[scrape_url])
+
 
 # ----------------------------------------------------
 # Writer Chain
@@ -76,7 +73,9 @@ The report should be factual, detailed, professional, and easy to read.
     ]
 )
 
-writer_chain = writer_prompt | writer_llm | StrOutputParser()
+
+def build_writer_chain():
+    return writer_prompt | get_writer_llm() | StrOutputParser()
 
 # ----------------------------------------------------
 # Critic Chain
@@ -109,4 +108,47 @@ Your final opinion.
     ]
 )
 
-critic_chain = critic_prompt | writer_llm | StrOutputParser()
+
+def build_critic_chain():
+    return critic_prompt | get_writer_llm() | StrOutputParser()
+
+
+# ----------------------------------------------------
+# Reviser Chain (acts on the critic's feedback)
+# ----------------------------------------------------
+reviser_prompt = ChatPromptTemplate.from_messages(
+    [
+        (
+            "system",
+            "You are an expert research writer revising your own report after peer review.",
+        ),
+        (
+            "human",
+            """Revise the report below so that it addresses the reviewer's feedback.
+
+Topic:
+{topic}
+
+Research Gathered:
+{research}
+
+Current Report:
+{report}
+
+Reviewer Feedback:
+{feedback}
+
+Rules:
+- Fix every point under "Areas to Improve" that the research supports.
+- Use only facts and URLs found in the research. If the research cannot answer
+  a point, state that limitation in the report instead of inventing details.
+- Keep the same section structure, including # Sources.
+- Return only the full revised report.
+""",
+        ),
+    ]
+)
+
+
+def build_reviser_chain():
+    return reviser_prompt | get_writer_llm() | StrOutputParser()
