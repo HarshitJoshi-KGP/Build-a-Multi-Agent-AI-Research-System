@@ -2,6 +2,7 @@ import streamlit as st
 import time
 import io
 import re
+from html import escape
 from datetime import datetime
 
 # ── Page Config ───────────────────────────────────────────────────────────────
@@ -60,14 +61,16 @@ def generate_pdf(topic: str, report: str, critique: str) -> bytes:
         backColor=colors.HexColor("#fdf6ee"))
 
     def md_to_paragraph(text, style):
-        """Basic markdown → ReportLab paragraph (bold, headers)."""
-        # Bold: **text** → <b>text</b>
-        text = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', text)
-        # Italic
-        text = re.sub(r'\*(.+?)\*', r'<i>\1</i>', text)
-        # Escape ampersands not in tags
-        text = re.sub(r'&(?!amp;|lt;|gt;|#)', '&amp;', text)
-        return Paragraph(text, style)
+        """Basic markdown → ReportLab paragraph. The text comes from an LLM, so escape it first."""
+        plain = escape(text)
+        # Bold, then italic inside plain runs only, so the tags can never overlap
+        parts = re.split(r'\*\*(.+?)\*\*', plain)
+        for i, part in enumerate(parts):
+            if i % 2:
+                parts[i] = f"<b>{part}</b>"
+            else:
+                parts[i] = re.sub(r'\*(\S[^*]*?)\*', r'<i>\1</i>', part)
+        return Paragraph("".join(parts), style)
 
     def parse_markdown_sections(text):
         """Parse markdown into (level, text) tuples."""
@@ -98,7 +101,7 @@ def generate_pdf(topic: str, report: str, critique: str) -> bytes:
     # Meta table
     ts = datetime.now().strftime("%d %b %Y, %H:%M")
     meta_data = [
-        ["RESEARCH OBJECTIVE", topic],
+        ["RESEARCH OBJECTIVE", Paragraph(escape(topic), meta_style)],
         ["GENERATED", ts],
         ["PIPELINE", "Search → Reader → Writer → Critic → Revise"],
         ["ENGINE", "ResearchMind v2.0 · Multi-Agent Architecture"],
@@ -122,13 +125,13 @@ def generate_pdf(topic: str, report: str, critique: str) -> bytes:
     story.append(Paragraph("SYNTHESIS REPORT", eyebrow_style))
     for kind, text in parse_markdown_sections(report):
         if kind == 'h1':
-            story.append(Paragraph(text, title_style))
+            story.append(md_to_paragraph(text, title_style))
         elif kind == 'h2':
-            story.append(Paragraph(text, h2_style))
+            story.append(md_to_paragraph(text, h2_style))
         elif kind == 'h3':
-            story.append(Paragraph(text, h3_style))
+            story.append(md_to_paragraph(text, h3_style))
         elif kind == 'bullet':
-            story.append(Paragraph(f"• {text}", body_style))
+            story.append(md_to_paragraph(f"• {text}", body_style))
         elif kind == 'space':
             story.append(Spacer(1, 6))
         else:
@@ -143,9 +146,9 @@ def generate_pdf(topic: str, report: str, critique: str) -> bytes:
         story.append(Paragraph("PEER REVIEW & CRITIQUE", eyebrow_style))
         for kind, text in parse_markdown_sections(critique):
             if kind in ('h2', 'h3'):
-                story.append(Paragraph(text, h3_style))
+                story.append(md_to_paragraph(text, h3_style))
             elif kind == 'bullet':
-                story.append(Paragraph(f"• {text}", critique_style))
+                story.append(md_to_paragraph(f"• {text}", critique_style))
             elif kind == 'space':
                 story.append(Spacer(1, 4))
             else:
