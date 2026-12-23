@@ -1,5 +1,7 @@
 # Multi-Agent AI Research System
 
+[![tests](https://github.com/HarshitJoshi-KGP/Build-a-Multi-Agent-AI-Research-System/actions/workflows/tests.yml/badge.svg)](https://github.com/HarshitJoshi-KGP/Build-a-Multi-Agent-AI-Research-System/actions/workflows/tests.yml)
+
 Turns a topic into a sourced research report, then reviews and revises its own draft.
 
 ```
@@ -35,6 +37,9 @@ MISTRAL_API_KEY=...
 GOOGLE_API_KEY=...
 TAVILY_API_KEY=...
 ```
+
+To host it on Streamlit Community Cloud, set the main file to `app.py`. Add the three keys under Secrets.
+Visitors then spend your API quota, so consider keeping the app private.
 
 ## Test
 
