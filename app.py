@@ -397,7 +397,7 @@ html, body, [class*="css"] {
 }
 
 /* ── Input area ── */
-.input-wrapper {
+.stTextInput {
     background: var(--surface);
     border: 1px solid var(--border-lit);
     border-radius: 18px;
@@ -405,11 +405,11 @@ html, body, [class*="css"] {
     margin-bottom: 1rem;
     transition: border-color 0.3s;
 }
-.input-wrapper:focus-within {
+.stTextInput:focus-within {
     border-color: var(--orange);
     box-shadow: 0 0 0 3px var(--orange-glow), 0 12px 40px rgba(0,0,0,0.3);
 }
-.input-label {
+.stTextInput label p {
     font-family: 'DM Mono', monospace;
     font-size: 0.6rem;
     letter-spacing: 0.25em;
@@ -667,15 +667,11 @@ with left:
     """, unsafe_allow_html=True)
 
     # Input
-    st.markdown('<div class="input-wrapper">', unsafe_allow_html=True)
-    st.markdown('<div class="input-label">Research Objective</div>', unsafe_allow_html=True)
     topic = st.text_input(
-        label="hidden",
-        label_visibility="collapsed",
+        label="Research Objective",
         placeholder="e.g. Impact of solid-state batteries on EV range by 2030...",
         key="topic_input"
     )
-    st.markdown('</div>', unsafe_allow_html=True)
 
     if st.button("Initialize Research Sequence →", use_container_width=True):
         if topic.strip():

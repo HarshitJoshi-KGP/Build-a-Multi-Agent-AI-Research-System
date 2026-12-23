@@ -14,8 +14,8 @@ Search agent -> Reader agent -> Writer -> Critic --score >= 8--> best draft
 
 | Stage | Model | What it does |
 |---|---|---|
-| Search agent | Mistral Small | Calls Tavily: up to 8 news results from the last 30 days |
-| Reader agent | Mistral Small | Picks 2-3 URLs and scrapes them |
+| Search agent | Gemini Flash-Lite | Calls Tavily: up to 8 news results from the last 30 days |
+| Reader agent | Gemini Flash-Lite | Picks 2-3 URLs and scrapes them |
 | Writer | Gemini Flash | Writes a report that lists its sources |
 | Critic | Gemini Flash | Scores the report out of 10 with specific feedback |
 | Reviser | Gemini Flash | Rewrites the report using the feedback and the original research |
@@ -34,12 +34,11 @@ python pipeline.py          # command line
 Create a `.env` file:
 
 ```
-MISTRAL_API_KEY=...
 GOOGLE_API_KEY=...
 TAVILY_API_KEY=...
 ```
 
-To host it on Streamlit Community Cloud, set the main file to `app.py`. Add the three keys under Secrets.
+To host it on Streamlit Community Cloud, set the main file to `app.py`. Add the two keys under Secrets.
 Visitors then spend your API quota, so consider keeping the app private.
 
 ## Test

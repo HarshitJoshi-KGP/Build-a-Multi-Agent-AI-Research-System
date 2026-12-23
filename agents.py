@@ -2,7 +2,6 @@ from functools import lru_cache
 
 from dotenv import load_dotenv
 from langchain.agents import create_agent
-from langchain_mistralai import ChatMistralAI
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
@@ -19,8 +18,8 @@ load_dotenv()
 # ----------------------------------------------------
 @lru_cache(maxsize=1)
 def get_agent_llm():
-    """Mistral: drives the tool-calling search and reader agents."""
-    return ChatMistralAI(model="mistral-small-latest", temperature=0)
+    """Gemini Flash-Lite: drives the tool-calling search and reader agents."""
+    return ChatGoogleGenerativeAI(model="gemini-flash-lite-latest", temperature=0)
 
 
 @lru_cache(maxsize=1)
