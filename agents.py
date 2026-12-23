@@ -25,7 +25,13 @@ def get_agent_llm():
 @lru_cache(maxsize=1)
 def get_writer_llm():
     """Gemini Flash: writes, critiques and revises the report."""
-    return ChatGoogleGenerativeAI(model="gemini-flash-latest", temperature=0.3)
+    # If Flash is slow, busy or over its limit, switch to Flash-Lite instead of hanging.
+    backup = ChatGoogleGenerativeAI(
+        model="gemini-flash-lite-latest", temperature=0.3, timeout=120, max_retries=2
+    )
+    return ChatGoogleGenerativeAI(
+        model="gemini-flash-latest", temperature=0.3, timeout=60, max_retries=1
+    ).with_fallbacks([backup])
 
 
 # ----------------------------------------------------
