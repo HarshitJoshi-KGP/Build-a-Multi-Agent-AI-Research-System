@@ -1,6 +1,7 @@
 # Multi-Agent AI Research System
 
 [![tests](https://github.com/HarshitJoshi-KGP/Build-a-Multi-Agent-AI-Research-System/actions/workflows/tests.yml/badge.svg)](https://github.com/HarshitJoshi-KGP/Build-a-Multi-Agent-AI-Research-System/actions/workflows/tests.yml)
+[![Live demo](https://img.shields.io/badge/demo-Streamlit-ff4b4b.svg)](https://p7sd7kwhpxkl3zxjay4ksd.streamlit.app/)
 
 Turns a topic into a sourced research report, then reviews and revises its own draft.
 
