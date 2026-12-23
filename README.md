@@ -21,6 +21,7 @@ Search agent -> Reader agent -> Writer -> Critic --score >= 8--> best draft
 | Reviser | Gemini Flash | Rewrites the report using the feedback and the original research |
 
 The highest-scoring draft is kept, so a revision that scores worse is discarded.
+If Gemini Flash is slow, busy or over its limit, the writer, critic and reviser switch to Flash-Lite.
 If a stage fails, the app shows the error and never fills in placeholder content.
 
 ## Run
